@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -135,6 +136,41 @@ namespace StudentManagement.UnitTests.Middleware
             result!.Success.Should().BeFalse();
             // In Production, internal error message should be sanitized to avoid leaking sensitive connection string or SQL traces
             result.Message.Should().Be("An unexpected internal server error occurred.");
+        }
+
+        [Fact]
+        public async Task InvokeAsync_WhenDbUpdateExceptionThrown_ShouldReturn409Conflict()
+        {
+            var middleware = new GlobalExceptionHandlingMiddleware(
+                _ => throw new DbUpdateException("Duplicate key violation."),
+                _loggerMock.Object,
+                _envMock.Object);
+
+            var context = new DefaultHttpContext();
+            context.Response.Body = new MemoryStream();
+
+            await middleware.InvokeAsync(context);
+
+            context.Response.StatusCode.Should().Be((int)HttpStatusCode.Conflict);
+        }
+
+        [Fact]
+        public async Task InvokeAsync_WhenClientAbortsRequest_ShouldReturn499Without500Error()
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            var middleware = new GlobalExceptionHandlingMiddleware(
+                ctx => throw new OperationCanceledException(ctx.RequestAborted),
+                _loggerMock.Object,
+                _envMock.Object);
+
+            var context = new DefaultHttpContext { RequestAborted = cts.Token };
+            context.Response.Body = new MemoryStream();
+
+            await middleware.InvokeAsync(context);
+
+            context.Response.StatusCode.Should().Be(499);
         }
     }
 }

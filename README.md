@@ -1,4 +1,4 @@
-# Student Management Enterprise API (.NET 8 / 9 / 10 CI)
+# Student Management Enterprise API (.NET 9)
 
 A production-ready, highly secure, and scalable **Enterprise REST API** for Student Management, built with **C#**, **Clean Architecture**, **CQRS with MediatR**, **Entity Framework Core**, **SQL Server**, **ASP.NET Core Identity**, and **JWT Authentication with Cryptographic Refresh Token Hashing**.
 
@@ -126,13 +126,13 @@ All API endpoints return responses encapsulated in the unified `ApiResponse<T>` 
 
 ## 🧪 Automated Testing & Quality Assurance
 
-The solution includes an automated test suite containing **90 unit tests** with a **100% pass rate**:
+The solution includes an automated test suite containing **113 unit tests** with a **100% pass rate**:
 
 ```
 Test Run Summary:
 ========================================================================================
-Total Tests : 90
-Passed      : 90
+Total Tests : 113
+Passed      : 113
 Failed      : 0
 Skipped     : 0
 Frameworks  : xUnit, Moq, FluentAssertions, EF Core In-Memory Database
@@ -152,7 +152,7 @@ Frameworks  : xUnit, Moq, FluentAssertions, EF Core In-Memory Database
 ## 🚀 Local Setup & Configuration
 
 ### 1. Prerequisites
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
+- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
 - SQL Server or SQL Server LocalDB (`(localdb)\mssqllocaldb`)
 
 ### 2. Clone Repository
@@ -197,5 +197,5 @@ Open your browser and navigate to:
 Every push and pull request to the `main` branch is automatically verified using the GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 - Restores dependencies
 - Builds the complete solution in Release configuration
-- Executes all 90 automated unit tests
+- Executes all 113 automated unit tests
 - Enforces zero compiler errors or test failures

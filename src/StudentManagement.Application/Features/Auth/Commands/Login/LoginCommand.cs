@@ -35,8 +35,10 @@ namespace StudentManagement.Application.Features.Auth.Commands.Login
 
         public async Task<ApiResponse<AuthResponseDto>> Handle(LoginCommand request, CancellationToken cancellationToken)
         {
+            var email = request.Dto.Email.Trim();
+
             var (succeeded, isLockedOut, userId, userName, roles) = await _identityService.AuthenticateAsync(
-                request.Dto.Email.Trim(),
+                email,
                 request.Dto.Password,
                 cancellationToken);
 
@@ -50,7 +52,7 @@ namespace StudentManagement.Application.Features.Auth.Commands.Login
                 throw new UnauthorizedAppException("Invalid email or password.");
             }
 
-            var tokenResponse = await _tokenService.GenerateTokensAsync(userId, request.Dto.Email, userName, roles, cancellationToken);
+            var tokenResponse = await _tokenService.GenerateTokensAsync(userId, email, userName, roles, cancellationToken);
             return ApiResponse<AuthResponseDto>.SuccessResult(tokenResponse, "Login successful.");
         }
     }

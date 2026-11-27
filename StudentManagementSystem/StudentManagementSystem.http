@@ -12,20 +12,19 @@ Content-Type: application/json
 
 {
   "email": "admin@studentapi.com",
-  "password": "Admin@123456"
+  "password": "DevAdmin@2026!Temporary"
 }
 
 ###
 
-### Register a New User (Teacher)
+### Register a New User (Public registration assigns Student role)
 POST {{StudentManagementSystem_HostAddress}}/api/auth/register
 Content-Type: application/json
 
 {
   "email": "teacher1@studentapi.com",
   "password": "Teacher@123456",
-  "fullName": "Prof. Arvind Joshi",
-  "role": "Teacher"
+  "fullName": "Prof. Arvind Joshi"
 }
 
 ###

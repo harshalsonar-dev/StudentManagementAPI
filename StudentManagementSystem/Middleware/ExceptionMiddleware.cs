@@ -5,6 +5,11 @@ namespace StudentManagementSystem.Middleware
 {
     public class ExceptionMiddleware
     {
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
+
         private readonly RequestDelegate _next;
         private readonly ILogger<ExceptionMiddleware> _logger;
         private readonly IHostEnvironment _env;
@@ -24,6 +29,14 @@ namespace StudentManagementSystem.Middleware
             try
             {
                 await _next(context);
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                _logger.LogInformation("Request was cancelled by the client.");
+                if (!context.Response.HasStarted)
+                {
+                    context.Response.StatusCode = 499;
+                }
             }
             catch (Exception ex)
             {
@@ -49,12 +62,7 @@ namespace StudentManagementSystem.Middleware
                         ? new[] { ex.StackTrace }
                         : null);
 
-                var jsonOptions = new JsonSerializerOptions
-                {
-                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-                };
-
-                await context.Response.WriteAsync(JsonSerializer.Serialize(response, jsonOptions));
+                await context.Response.WriteAsync(JsonSerializer.Serialize(response, JsonOptions));
             }
         }
     }

@@ -195,6 +195,22 @@ namespace StudentManagement.UnitTests.Features.Auth
             result.Should().BeNull();
         }
 
+        [Fact]
+        public async Task RefreshTokenAsync_WhitespaceToken_ShouldThrowUnauthorized()
+        {
+            var act = async () => await _tokenService.RefreshTokenAsync("   ", "   ");
+
+            await act.Should().ThrowAsync<UnauthorizedAppException>();
+        }
+
+        [Fact]
+        public async Task RevokeRefreshTokenAsync_WhitespaceToken_ShouldReturnFalse()
+        {
+            var result = await _tokenService.RevokeRefreshTokenAsync("   ");
+
+            result.Should().BeFalse();
+        }
+
         public void Dispose()
         {
             _context.Database.EnsureDeleted();

@@ -113,5 +113,23 @@ namespace StudentManagement.UnitTests.Features.Auth
             result.IsValid.Should().BeFalse();
             result.Errors.Should().Contain(e => e.ErrorMessage.Contains("special character"));
         }
+
+        [Theory]
+        [InlineData("Valid_Pass123")]
+        [InlineData("Valid-Pass123")]
+        [InlineData("Valid.Pass123")]
+        public void Validate_PasswordWithNonAlphanumericSpecialChar_ShouldPass(string password)
+        {
+            var command = new RegisterCommand(new RegisterRequestDto
+            {
+                Email = "test@enterprise.edu",
+                Password = password,
+                FullName = "Test User"
+            });
+
+            var result = _validator.Validate(command);
+
+            result.IsValid.Should().BeTrue();
+        }
     }
 }

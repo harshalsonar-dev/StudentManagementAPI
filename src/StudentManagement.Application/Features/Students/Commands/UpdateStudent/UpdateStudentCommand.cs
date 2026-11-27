@@ -1,5 +1,6 @@
 using FluentValidation;
 using MediatR;
+using StudentManagement.Application.Common.Mappings;
 using StudentManagement.Application.Common.Models;
 using StudentManagement.Application.DTOs.Students;
 using StudentManagement.Domain.Entities;
@@ -17,26 +18,14 @@ namespace StudentManagement.Application.Features.Students.Commands.UpdateStudent
             RuleFor(x => x.Id)
                 .GreaterThan(0).WithMessage("Valid Student ID is required.");
 
-            RuleFor(x => x.Student.Name)
-                .NotEmpty().WithMessage("Student name is required.")
-                .Length(2, 100).WithMessage("Student name must be between 2 and 100 characters.");
-
-            RuleFor(x => x.Student.Email)
-                .NotEmpty().WithMessage("Email is required.")
-                .EmailAddress().WithMessage("A valid email address is required.")
-                .MaximumLength(150).WithMessage("Email must not exceed 150 characters.");
-
-            RuleFor(x => x.Student.Age)
-                .InclusiveBetween(5, 120).WithMessage("Age must be between 5 and 120.");
-
-            RuleFor(x => x.Student.Course)
-                .NotEmpty().WithMessage("Course is required.")
-                .Length(2, 100).WithMessage("Course must be between 2 and 100 characters.");
-
-            RuleFor(x => x.Student.PhoneNumber)
-                .MaximumLength(20).WithMessage("Phone number must not exceed 20 characters.")
-                .Matches(@"^(\+?[0-9\s-]{7,20})?$").WithMessage("Invalid phone number format.")
-                .When(x => !string.IsNullOrEmpty(x.Student.PhoneNumber));
+            StudentValidationRules.ApplyStudentRules(
+                this,
+                x => x.Student.Name,
+                x => x.Student.Email,
+                x => x.Student.Age,
+                x => x.Student.Course,
+                x => x.Student.PhoneNumber,
+                x => x.Student.PhoneNumber);
         }
     }
 
@@ -74,27 +63,14 @@ namespace StudentManagement.Application.Features.Students.Commands.UpdateStudent
             student.Email = emailLower;
             student.Age = request.Student.Age;
             student.Course = request.Student.Course.Trim();
-            student.PhoneNumber = request.Student.PhoneNumber?.Trim();
+            student.PhoneNumber = StudentMapper.NormalizePhoneNumber(request.Student.PhoneNumber);
             student.IsActive = request.Student.IsActive;
             student.UpdatedDate = DateTime.UtcNow;
 
             studentRepo.Update(student);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-            var studentDto = new StudentDto
-            {
-                Id = student.Id,
-                Name = student.Name,
-                Email = student.Email,
-                Age = student.Age,
-                Course = student.Course,
-                PhoneNumber = student.PhoneNumber,
-                IsActive = student.IsActive,
-                CreatedDate = student.CreatedDate,
-                UpdatedDate = student.UpdatedDate
-            };
-
-            return ApiResponse<StudentDto>.SuccessResult(studentDto, "Student updated successfully.");
+            return ApiResponse<StudentDto>.SuccessResult(StudentMapper.ToDto(student), "Student updated successfully.");
         }
     }
 }

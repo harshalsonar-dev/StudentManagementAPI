@@ -56,5 +56,17 @@ namespace StudentManagement.UnitTests.Features.Auth
             await act.Should().ThrowAsync<NotFoundException>()
                      .WithMessage("*revoked*");
         }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void Validator_EmptyOrWhitespaceToken_ShouldFail(string invalidToken)
+        {
+            var validator = new RevokeTokenCommandValidator();
+            var result = validator.Validate(new RevokeTokenCommand(invalidToken));
+
+            result.IsValid.Should().BeFalse();
+            result.Errors.Should().Contain(e => e.PropertyName == "RefreshToken");
+        }
     }
 }

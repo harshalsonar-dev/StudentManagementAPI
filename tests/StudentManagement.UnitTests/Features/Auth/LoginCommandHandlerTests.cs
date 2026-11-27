@@ -114,5 +114,31 @@ namespace StudentManagement.UnitTests.Features.Auth
             await act.Should().ThrowAsync<UnauthorizedAppException>()
                      .WithMessage("*locked out*");
         }
+
+        [Fact]
+        public async Task Handle_EmailWithWhitespace_ShouldTrimEmailBeforeGeneratingTokens()
+        {
+            var loginDto = new LoginRequestDto
+            {
+                Email = "  admin@enterprise.edu  ",
+                Password = "ValidPassword123!"
+            };
+            var roles = new List<string> { AppRoles.Admin };
+
+            _identityServiceMock
+                .Setup(i => i.AuthenticateAsync("admin@enterprise.edu", "ValidPassword123!", It.IsAny<CancellationToken>()))
+                .ReturnsAsync((true, false, "user-123", "admin@enterprise.edu", roles));
+
+            _tokenServiceMock
+                .Setup(t => t.GenerateTokensAsync("user-123", "admin@enterprise.edu", "admin@enterprise.edu", roles, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new AuthResponseDto { Email = "admin@enterprise.edu", AccessToken = "jwt", RefreshToken = "rt" });
+
+            var result = await _handler.Handle(new LoginCommand(loginDto), CancellationToken.None);
+
+            result.Success.Should().BeTrue();
+            _tokenServiceMock.Verify(
+                t => t.GenerateTokensAsync("user-123", "admin@enterprise.edu", "admin@enterprise.edu", roles, It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
     }
 }

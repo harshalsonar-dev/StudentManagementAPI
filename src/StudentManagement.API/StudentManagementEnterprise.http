@@ -6,40 +6,50 @@
 ### 1. AUTHENTICATION & SECURITY (JWT + Refresh Tokens + RBAC)
 ### ==========================================================================
 
-### 1.1 Login as Default Admin (Seeded on Startup)
+### 1.1 Login as Default Admin (Seeded on Startup in Development)
 # @name loginAdmin
 POST {{HostAddress}}/auth/login
 Content-Type: application/json
 
 {
-  "email": "admin@studententerprise.com",
-  "password": "EnterpriseAdmin@2026!"
+  "email": "admin@studententerprise.local",
+  "password": "DevAdmin@2026!Temporary"
 }
 
 ###
 
-### 1.2 Register a Teacher (Assigns "Teacher" Role)
+### 1.2 Register a Student User (Public registration always assigns Student role)
 POST {{HostAddress}}/auth/register
 Content-Type: application/json
 
 {
   "email": "prof.joshi@enterprise.edu",
   "password": "TeacherPassword@2026!",
-  "fullName": "Prof. Arvind Joshi",
+  "fullName": "Prof. Arvind Joshi"
+}
+
+###
+
+### 1.2b Assign Teacher Role (Admin Only)
+POST {{HostAddress}}/auth/assign-role
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "email": "prof.joshi@enterprise.edu",
   "role": "Teacher"
 }
 
 ###
 
-### 1.3 Register a Student User (Default Role)
+### 1.3 Register another Student User
 POST {{HostAddress}}/auth/register
 Content-Type: application/json
 
 {
   "email": "sachin.tendulkar@enterprise.edu",
   "password": "StudentPassword@2026!",
-  "fullName": "Sachin Tendulkar",
-  "role": "Student"
+  "fullName": "Sachin Tendulkar"
 }
 
 ###

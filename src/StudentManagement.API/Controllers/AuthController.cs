@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using StudentManagement.API.Extensions;
 using StudentManagement.Application.Common.Models;
 using StudentManagement.Application.DTOs.Auth;
+using StudentManagement.Application.Features.Auth.Commands.AssignRole;
 using StudentManagement.Application.Features.Auth.Commands.Login;
 using StudentManagement.Application.Features.Auth.Commands.RefreshToken;
 using StudentManagement.Application.Features.Auth.Commands.Register;
@@ -25,7 +26,7 @@ namespace StudentManagement.API.Controllers
         }
 
         /// <summary>
-        /// Registers a new user account with default or specified role.
+        /// Registers a new user account with the Student role.
         /// </summary>
         [HttpPost("register")]
         [ProducesResponseType(typeof(ApiResponse<string>), StatusCodes.Status200OK)]
@@ -66,6 +67,7 @@ namespace StudentManagement.API.Controllers
         /// </summary>
         [HttpPost("revoke-token")]
         [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> RevokeToken([FromBody] RevokeTokenRequestDto dto, CancellationToken cancellationToken)
         {
@@ -84,24 +86,8 @@ namespace StudentManagement.API.Controllers
         [ProducesResponseType(typeof(ApiResponse<string>), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> AssignRole([FromBody] AssignRoleDto dto, CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Role))
-            {
-                return BadRequest(ApiResponse<string>.FailureResult("Email and role are required."));
-            }
-
-            var targetRole = AppRoles.All.FirstOrDefault(r => r.Equals(dto.Role.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (targetRole == null)
-            {
-                return BadRequest(ApiResponse<string>.FailureResult($"Role '{dto.Role}' is invalid. Allowed roles: {string.Join(", ", AppRoles.All)}"));
-            }
-
-            var succeeded = await _identityService.AssignRoleAsync(dto.Email.Trim(), targetRole, cancellationToken);
-            if (!succeeded)
-            {
-                return NotFound(ApiResponse<string>.FailureResult($"User with email '{dto.Email}' was not found."));
-            }
-
-            return Ok(ApiResponse<string>.SuccessResult($"Role '{targetRole}' assigned successfully to '{dto.Email}'."));
+            var response = await Mediator.Send(new AssignRoleCommand(dto), cancellationToken);
+            return Ok(response);
         }
 
         /// <summary>

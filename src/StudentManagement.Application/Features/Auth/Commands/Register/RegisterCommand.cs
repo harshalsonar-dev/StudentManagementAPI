@@ -24,7 +24,10 @@ namespace StudentManagement.Application.Features.Auth.Commands.Register
                 .Matches(@"[A-Z]").WithMessage("Password must contain at least one uppercase letter.")
                 .Matches(@"[a-z]").WithMessage("Password must contain at least one lowercase letter.")
                 .Matches(@"[0-9]").WithMessage("Password must contain at least one digit.")
-                .Matches(@"[\!\?\*\@\#\$\%\^\&\+\=]").WithMessage("Password must contain at least one special character.");
+                .Matches(@"[^a-zA-Z0-9]").WithMessage("Password must contain at least one special character.");
+
+            RuleFor(x => x.Dto.FullName)
+                .MaximumLength(150).WithMessage("Full name must not exceed 150 characters.");
         }
     }
 
@@ -41,9 +44,10 @@ namespace StudentManagement.Application.Features.Auth.Commands.Register
         {
             // Public registration is strictly restricted to the Student role to prevent privilege escalation
             var role = AppRoles.Student;
+            var email = request.Dto.Email.Trim();
 
             var (succeeded, _, errors) = await _identityService.CreateUserAsync(
-                request.Dto.Email.Trim(),
+                email,
                 request.Dto.Password,
                 request.Dto.FullName?.Trim() ?? string.Empty,
                 role,
@@ -54,7 +58,7 @@ namespace StudentManagement.Application.Features.Auth.Commands.Register
                 var errorList = errors.ToList();
                 if (errorList.Any(e => e.Contains("already", StringComparison.OrdinalIgnoreCase) || e.Contains("taken", StringComparison.OrdinalIgnoreCase)))
                 {
-                    throw new ConflictException($"User with email '{request.Dto.Email}' already exists.");
+                    throw new ConflictException($"User with email '{email}' already exists.");
                 }
 
                 throw new ValidationAppException(new Dictionary<string, string[]>

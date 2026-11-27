@@ -38,15 +38,19 @@ namespace StudentManagement.Infrastructure.Services
             IList<string> roles,
             CancellationToken cancellationToken = default)
         {
-            var key = _config["Jwt:Key"]
-                ?? throw new InvalidOperationException("JWT Key is missing from configuration.");
-            var issuer = _config["Jwt:Issuer"]
-                ?? throw new InvalidOperationException("JWT Issuer is missing from configuration.");
-            var audience = _config["Jwt:Audience"]
-                ?? throw new InvalidOperationException("JWT Audience is missing from configuration.");
+            var (response, _) = await BuildTokensAndQueueRefreshTokenAsync(userId, email, userName, roles, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+            return response;
+        }
 
-            var accessDurationMinutes = _config.GetValue<int>("Jwt:AccessTokenDurationInMinutes", 60);
-            var refreshDurationDays = _config.GetValue<int>("Jwt:RefreshTokenDurationInDays", 7);
+        private async Task<(AuthResponseDto Response, string HashedRefreshToken)> BuildTokensAndQueueRefreshTokenAsync(
+            string userId,
+            string email,
+            string userName,
+            IList<string> roles,
+            CancellationToken cancellationToken)
+        {
+            var (keyBytes, issuer, audience, accessDurationMinutes, refreshDurationDays) = GetJwtSettings();
 
             var jti = Guid.NewGuid().ToString();
 
@@ -63,7 +67,7 @@ namespace StudentManagement.Infrastructure.Services
                 claims.Add(new Claim(ClaimTypes.Role, role));
             }
 
-            var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
+            var securityKey = new SymmetricSecurityKey(keyBytes);
             var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
 
             var accessExpiration = DateTime.UtcNow.AddMinutes(accessDurationMinutes);
@@ -92,9 +96,8 @@ namespace StudentManagement.Infrastructure.Services
             };
 
             await _context.RefreshTokens.AddAsync(refreshTokenEntity, cancellationToken);
-            await _context.SaveChangesAsync(cancellationToken);
 
-            return new AuthResponseDto
+            var response = new AuthResponseDto
             {
                 AccessToken = accessTokenString,
                 RefreshToken = rawRefreshToken, // Return raw random token to client
@@ -104,6 +107,8 @@ namespace StudentManagement.Infrastructure.Services
                 UserName = userName,
                 Roles = roles
             };
+
+            return (response, hashedRefreshToken);
         }
 
         public async Task<AuthResponseDto> RefreshTokenAsync(
@@ -111,6 +116,11 @@ namespace StudentManagement.Infrastructure.Services
             string refreshToken,
             CancellationToken cancellationToken = default)
         {
+            if (string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(refreshToken))
+            {
+                throw new UnauthorizedAppException("Access token and refresh token are required.");
+            }
+
             var principal = GetPrincipalFromExpiredToken(accessToken);
             if (principal == null)
             {
@@ -140,14 +150,15 @@ namespace StudentManagement.Infrastructure.Services
 
             if (storedRefreshToken.IsRevoked)
             {
-                // Possible token reuse attack! Revoke all tokens for this user for security
+                // Possible token reuse attack! Revoke all active tokens for this user for security
+                var now = DateTime.UtcNow;
                 var allUserTokens = await _context.RefreshTokens
                     .Where(t => t.UserId == userId && t.RevokedOnUtc == null)
                     .ToListAsync(cancellationToken);
 
                 foreach (var t in allUserTokens)
                 {
-                    t.RevokedOnUtc = DateTime.UtcNow;
+                    t.RevokedOnUtc = now;
                 }
                 await _context.SaveChangesAsync(cancellationToken);
 
@@ -159,9 +170,6 @@ namespace StudentManagement.Infrastructure.Services
                 throw new UnauthorizedAppException("Refresh token has expired. Please log in again.");
             }
 
-            // Token Rotation: revoke current refresh token
-            storedRefreshToken.RevokedOnUtc = DateTime.UtcNow;
-
             var user = await _userManager.FindByIdAsync(userId);
             if (user == null)
             {
@@ -170,15 +178,16 @@ namespace StudentManagement.Infrastructure.Services
 
             var roles = await _userManager.GetRolesAsync(user);
 
-            // Generate new token pair
-            var newTokens = await GenerateTokensAsync(
+            // Token Rotation: revoke current refresh token and persist replacement atomically
+            var (newTokens, hashedNewToken) = await BuildTokensAndQueueRefreshTokenAsync(
                 user.Id,
                 user.Email ?? string.Empty,
                 user.UserName ?? user.Email!,
                 roles,
                 cancellationToken);
 
-            storedRefreshToken.ReplacedByToken = HashToken(newTokens.RefreshToken);
+            storedRefreshToken.RevokedOnUtc = DateTime.UtcNow;
+            storedRefreshToken.ReplacedByToken = hashedNewToken;
             await _context.SaveChangesAsync(cancellationToken);
 
             return newTokens;
@@ -186,6 +195,11 @@ namespace StudentManagement.Infrastructure.Services
 
         public async Task<bool> RevokeRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default)
         {
+            if (string.IsNullOrWhiteSpace(refreshToken))
+            {
+                return false;
+            }
+
             var hashedInputToken = HashToken(refreshToken);
 
             var token = await _context.RefreshTokens
@@ -203,17 +217,21 @@ namespace StudentManagement.Infrastructure.Services
 
         public ClaimsPrincipal? GetPrincipalFromExpiredToken(string token)
         {
-            var key = _config["Jwt:Key"]
-                ?? throw new InvalidOperationException("JWT Key missing.");
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return null;
+            }
+
+            var (keyBytes, issuer, audience, _, _) = GetJwtSettings();
 
             var tokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true,
-                ValidIssuer = _config["Jwt:Issuer"],
+                ValidIssuer = issuer,
                 ValidateAudience = true,
-                ValidAudience = _config["Jwt:Audience"],
+                ValidAudience = audience,
                 ValidateIssuerSigningKey = true,
-                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
+                IssuerSigningKey = new SymmetricSecurityKey(keyBytes),
                 ValidateLifetime = false, // We explicitly want to validate an expired token
                 ClockSkew = TimeSpan.Zero
             };
@@ -237,18 +255,45 @@ namespace StudentManagement.Infrastructure.Services
             }
         }
 
+        private (byte[] KeyBytes, string Issuer, string Audience, int AccessDurationMinutes, int RefreshDurationDays) GetJwtSettings()
+        {
+            var key = _config["Jwt:Key"]
+                ?? throw new InvalidOperationException("JWT Key is missing from configuration.");
+            var issuer = _config["Jwt:Issuer"]
+                ?? throw new InvalidOperationException("JWT Issuer is missing from configuration.");
+            var audience = _config["Jwt:Audience"]
+                ?? throw new InvalidOperationException("JWT Audience is missing from configuration.");
+
+            var keyBytes = Encoding.UTF8.GetBytes(key);
+            if (keyBytes.Length < 32)
+            {
+                throw new InvalidOperationException("Jwt:Key must be at least 32 characters (256 bits).");
+            }
+
+            var accessDurationMinutes = _config.GetValue<int>("Jwt:AccessTokenDurationInMinutes", 60);
+            if (accessDurationMinutes <= 0)
+            {
+                accessDurationMinutes = 60;
+            }
+
+            var refreshDurationDays = _config.GetValue<int>("Jwt:RefreshTokenDurationInDays", 7);
+            if (refreshDurationDays <= 0)
+            {
+                refreshDurationDays = 7;
+            }
+
+            return (keyBytes, issuer, audience, accessDurationMinutes, refreshDurationDays);
+        }
+
         public static string HashToken(string token)
         {
-            using var sha256 = SHA256.Create();
-            var bytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(token));
+            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(token));
             return Convert.ToHexString(bytes);
         }
 
         private static string GenerateSecureRandomToken()
         {
-            var randomBytes = new byte[64];
-            using var rng = RandomNumberGenerator.Create();
-            rng.GetBytes(randomBytes);
+            var randomBytes = RandomNumberGenerator.GetBytes(64);
             return Convert.ToBase64String(randomBytes)
                 .Replace("+", "-")
                 .Replace("/", "_")

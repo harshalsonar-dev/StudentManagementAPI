@@ -1,4 +1,5 @@
 using MediatR;
+using StudentManagement.Application.Common.Mappings;
 using StudentManagement.Application.Common.Models;
 using StudentManagement.Application.DTOs.Students;
 using StudentManagement.Domain.Interfaces;
@@ -29,18 +30,7 @@ namespace StudentManagement.Application.Features.Students.Queries.GetStudentsPag
                 p.PageSize,
                 cancellationToken);
 
-            var dtos = items.Select(s => new StudentDto
-            {
-                Id = s.Id,
-                Name = s.Name,
-                Email = s.Email,
-                Age = s.Age,
-                Course = s.Course,
-                PhoneNumber = s.PhoneNumber,
-                IsActive = s.IsActive,
-                CreatedDate = s.CreatedDate,
-                UpdatedDate = s.UpdatedDate
-            }).ToList();
+            var dtos = items.Select(StudentMapper.ToDto).ToList();
 
             var pagedResult = new PagedResult<StudentDto>(dtos, totalCount, p.PageNumber, p.PageSize);
             return ApiResponse<PagedResult<StudentDto>>.SuccessResult(pagedResult, "Students retrieved successfully.");

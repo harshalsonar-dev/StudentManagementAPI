@@ -66,6 +66,7 @@ namespace StudentManagementSystem.Controllers
         [HttpPost]
         [ProducesResponseType(typeof(ApiResponse<StudentResponseDto>), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ApiResponse<StudentResponseDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<StudentResponseDto>), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> Add([FromBody] StudentCreateDto dto)
         {
             if (!ModelState.IsValid)
@@ -79,6 +80,10 @@ namespace StudentManagementSystem.Controllers
             var response = await _service.AddAsync(dto);
             if (!response.Success)
             {
+                if (response.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(response);
+                }
                 return BadRequest(response);
             }
 
@@ -93,6 +98,7 @@ namespace StudentManagementSystem.Controllers
         [ProducesResponseType(typeof(ApiResponse<StudentResponseDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<StudentResponseDto>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiResponse<StudentResponseDto>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ApiResponse<StudentResponseDto>), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> Update(int id, [FromBody] StudentUpdateDto dto)
         {
             if (!ModelState.IsValid)
@@ -109,6 +115,10 @@ namespace StudentManagementSystem.Controllers
                 if (response.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
                 {
                     return NotFound(response);
+                }
+                if (response.Message.Contains("already in use", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(response);
                 }
                 return BadRequest(response);
             }

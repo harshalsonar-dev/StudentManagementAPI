@@ -178,6 +178,37 @@ namespace StudentManagement.UnitTests.Features.Auth
             result.Should().BeFalse();
         }
 
+        [Fact]
+        public async Task CreateUserAsync_InvalidRole_ShouldReturnFailureWithoutCreatingUser()
+        {
+            var (succeeded, _, errors) = await _identityService.CreateUserAsync(
+                "user@enterprise.edu", "StrongPass123!", "John Smith", "SuperUser");
+
+            succeeded.Should().BeFalse();
+            errors.Should().Contain(e => e.Contains("invalid", StringComparison.OrdinalIgnoreCase));
+            _userManagerMock.Verify(u => u.CreateAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task CreateUserAsync_WhenAddToRoleFails_ShouldRollbackUserAndReturnFailure()
+        {
+            _userManagerMock.Setup(u => u.CreateAsync(It.IsAny<ApplicationUser>(), "StrongPass123!"))
+                            .ReturnsAsync(IdentityResult.Success);
+            _roleManagerMock.Setup(r => r.RoleExistsAsync(AppRoles.Student))
+                            .ReturnsAsync(true);
+            _userManagerMock.Setup(u => u.AddToRoleAsync(It.IsAny<ApplicationUser>(), AppRoles.Student))
+                            .ReturnsAsync(IdentityResult.Failed(new IdentityError { Description = "Role assignment failed." }));
+            _userManagerMock.Setup(u => u.DeleteAsync(It.IsAny<ApplicationUser>()))
+                            .ReturnsAsync(IdentityResult.Success);
+
+            var (succeeded, _, errors) = await _identityService.CreateUserAsync(
+                "user@enterprise.edu", "StrongPass123!", "John Smith", AppRoles.Student);
+
+            succeeded.Should().BeFalse();
+            errors.Should().Contain("Role assignment failed.");
+            _userManagerMock.Verify(u => u.DeleteAsync(It.IsAny<ApplicationUser>()), Times.Once);
+        }
+
         public void Dispose()
         {
             _context.Dispose();

@@ -50,7 +50,7 @@ namespace StudentManagementSystem.Controllers
             var existingUser = await _userManager.FindByEmailAsync(email);
             if (existingUser != null)
             {
-                return BadRequest(ApiResponse<string>.FailureResult($"A user with email '{email}' already exists."));
+                return Conflict(ApiResponse<string>.FailureResult($"A user with email '{email}' already exists."));
             }
 
             var user = new IdentityUser
@@ -72,7 +72,13 @@ namespace StudentManagementSystem.Controllers
             {
                 await _roleManager.CreateAsync(new IdentityRole(defaultRole));
             }
-            await _userManager.AddToRoleAsync(user, defaultRole);
+            var addRoleResult = await _userManager.AddToRoleAsync(user, defaultRole);
+            if (!addRoleResult.Succeeded)
+            {
+                await _userManager.DeleteAsync(user);
+                var roleErrors = addRoleResult.Errors.Select(e => e.Description);
+                return BadRequest(ApiResponse<string>.FailureResult("Failed to assign default role.", roleErrors));
+            }
 
             _logger.LogInformation("New user registered: {Email}", email);
             return Ok(ApiResponse<string>.SuccessResult("User registered successfully."));
@@ -141,23 +147,25 @@ namespace StudentManagementSystem.Controllers
                 return NotFound(ApiResponse<string>.FailureResult($"User with email '{request.Email}' not found."));
             }
 
-            var roleExists = await _roleManager.RoleExistsAsync(request.Role.Trim());
-            if (!roleExists)
+            var requestedRole = request.Role.Trim();
+            var roleEntity = await _roleManager.FindByNameAsync(requestedRole);
+            if (roleEntity == null || string.IsNullOrEmpty(roleEntity.Name))
             {
                 return BadRequest(ApiResponse<string>.FailureResult($"Role '{request.Role}' does not exist."));
             }
 
+            var canonicalRole = roleEntity.Name;
             var userRoles = await _userManager.GetRolesAsync(user);
-            if (!userRoles.Contains(request.Role.Trim()))
+            if (!userRoles.Any(r => r.Equals(canonicalRole, StringComparison.OrdinalIgnoreCase)))
             {
-                var result = await _userManager.AddToRoleAsync(user, request.Role.Trim());
+                var result = await _userManager.AddToRoleAsync(user, canonicalRole);
                 if (!result.Succeeded)
                 {
                     return BadRequest(ApiResponse<string>.FailureResult("Failed to assign role.", result.Errors.Select(e => e.Description)));
                 }
             }
 
-            return Ok(ApiResponse<string>.SuccessResult($"Role '{request.Role}' assigned successfully to {request.Email}."));
+            return Ok(ApiResponse<string>.SuccessResult($"Role '{canonicalRole}' assigned successfully to {request.Email}."));
         }
 
         [Authorize(Roles = "Admin")]
@@ -208,7 +216,17 @@ namespace StudentManagementSystem.Controllers
             var audience = _config["Jwt:Audience"]
                 ?? throw new InvalidOperationException("JWT audience is not configured.");
 
+            var keyBytes = Encoding.UTF8.GetBytes(key);
+            if (keyBytes.Length < 32)
+            {
+                throw new InvalidOperationException("JWT Key must contain at least 32 bytes (256 bits).");
+            }
+
             var durationInMinutes = _config.GetValue<int>("Jwt:DurationInMinutes", 120);
+            if (durationInMinutes <= 0)
+            {
+                durationInMinutes = 120;
+            }
 
             var claims = new List<Claim>
             {
@@ -224,7 +242,7 @@ namespace StudentManagementSystem.Controllers
                 claims.Add(new Claim(ClaimTypes.Role, role));
             }
 
-            var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
+            var securityKey = new SymmetricSecurityKey(keyBytes);
             var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
             var expiration = DateTime.UtcNow.AddMinutes(durationInMinutes);
 

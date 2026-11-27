@@ -1,4 +1,5 @@
 using MediatR;
+using StudentManagement.Application.Common.Mappings;
 using StudentManagement.Application.Common.Models;
 using StudentManagement.Application.DTOs.Students;
 using StudentManagement.Domain.Entities;
@@ -26,20 +27,7 @@ namespace StudentManagement.Application.Features.Students.Queries.GetStudentById
                 throw new NotFoundException(nameof(Student), request.Id);
             }
 
-            var dto = new StudentDto
-            {
-                Id = student.Id,
-                Name = student.Name,
-                Email = student.Email,
-                Age = student.Age,
-                Course = student.Course,
-                PhoneNumber = student.PhoneNumber,
-                IsActive = student.IsActive,
-                CreatedDate = student.CreatedDate,
-                UpdatedDate = student.UpdatedDate
-            };
-
-            return ApiResponse<StudentDto>.SuccessResult(dto, "Student retrieved successfully.");
+            return ApiResponse<StudentDto>.SuccessResult(StudentMapper.ToDto(student), "Student retrieved successfully.");
         }
     }
 }

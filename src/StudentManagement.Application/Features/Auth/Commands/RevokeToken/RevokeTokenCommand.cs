@@ -1,3 +1,4 @@
+using FluentValidation;
 using MediatR;
 using StudentManagement.Application.Common.Models;
 using StudentManagement.Application.Interfaces;
@@ -6,6 +7,15 @@ using StudentManagement.Domain.Exceptions;
 namespace StudentManagement.Application.Features.Auth.Commands.RevokeToken
 {
     public record RevokeTokenCommand(string RefreshToken) : IRequest<ApiResponse<bool>>;
+
+    public class RevokeTokenCommandValidator : AbstractValidator<RevokeTokenCommand>
+    {
+        public RevokeTokenCommandValidator()
+        {
+            RuleFor(x => x.RefreshToken)
+                .NotEmpty().WithMessage("Refresh token is required.");
+        }
+    }
 
     public class RevokeTokenCommandHandler : IRequestHandler<RevokeTokenCommand, ApiResponse<bool>>
     {

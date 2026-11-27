@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using StudentManagement.Application.Common.Models;
 using StudentManagement.Domain.Exceptions;
 
@@ -7,6 +8,11 @@ namespace StudentManagement.API.Middleware
 {
     public class GlobalExceptionHandlingMiddleware
     {
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
+
         private readonly RequestDelegate _next;
         private readonly ILogger<GlobalExceptionHandlingMiddleware> _logger;
         private readonly IHostEnvironment _env;
@@ -27,6 +33,14 @@ namespace StudentManagement.API.Middleware
             {
                 await _next(context);
             }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                _logger.LogInformation("Request was cancelled by the client.");
+                if (!context.Response.HasStarted)
+                {
+                    context.Response.StatusCode = 499;
+                }
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Unhandled exception occurred: {Message}", ex.Message);
@@ -42,6 +56,7 @@ namespace StudentManagement.API.Middleware
                 return;
             }
 
+            context.Response.Clear();
             context.Response.ContentType = "application/json";
 
             var (statusCode, response) = exception switch
@@ -57,6 +72,12 @@ namespace StudentManagement.API.Middleware
                 ConflictException confEx => (
                     HttpStatusCode.Conflict,
                     ApiResponse<object>.FailureResult(confEx.Message, confEx.Message)),
+
+                DbUpdateException dbEx => (
+                    HttpStatusCode.Conflict,
+                    ApiResponse<object>.FailureResult(
+                        "A database conflict occurred while saving your changes.",
+                        _env.IsDevelopment() ? dbEx.InnerException?.Message ?? dbEx.Message : "Duplicate or conflicting data.")),
 
                 UnauthorizedAppException unauthEx => (
                     HttpStatusCode.Unauthorized,
@@ -77,10 +98,7 @@ namespace StudentManagement.API.Middleware
 
             context.Response.StatusCode = (int)statusCode;
 
-            var json = JsonSerializer.Serialize(response, new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-            });
+            var json = JsonSerializer.Serialize(response, JsonOptions);
 
             await context.Response.WriteAsync(json);
         }

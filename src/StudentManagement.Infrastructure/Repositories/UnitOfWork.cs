@@ -76,7 +76,7 @@ namespace StudentManagement.Infrastructure.Repositories
         public void Dispose()
         {
             _transaction?.Dispose();
-            _context.Dispose();
+            _transaction = null;
             GC.SuppressFinalize(this);
         }
     }

@@ -53,17 +53,21 @@ namespace StudentManagementSystem.Repositories
             var totalCount = await query.CountAsync();
 
             // Sorting
-            query = (queryParams.SortBy?.ToLower(), queryParams.IsAscending) switch
+            query = (queryParams.SortBy?.Trim().ToLower(), queryParams.IsAscending) switch
             {
-                ("age", true) => query.OrderBy(s => s.Age),
-                ("age", false) => query.OrderByDescending(s => s.Age),
-                ("course", true) => query.OrderBy(s => s.Course),
-                ("course", false) => query.OrderByDescending(s => s.Course),
-                ("createddate", true) => query.OrderBy(s => s.CreatedDate),
-                ("createddate", false) => query.OrderByDescending(s => s.CreatedDate),
-                ("name", false) => query.OrderByDescending(s => s.Name),
-                (_, false) => query.OrderByDescending(s => s.Name),
-                _ => query.OrderBy(s => s.Name)
+                ("id", true) => query.OrderBy(s => s.Id),
+                ("id", false) => query.OrderByDescending(s => s.Id),
+                ("age", true) => query.OrderBy(s => s.Age).ThenBy(s => s.Id),
+                ("age", false) => query.OrderByDescending(s => s.Age).ThenBy(s => s.Id),
+                ("email", true) => query.OrderBy(s => s.Email).ThenBy(s => s.Id),
+                ("email", false) => query.OrderByDescending(s => s.Email).ThenBy(s => s.Id),
+                ("course", true) => query.OrderBy(s => s.Course).ThenBy(s => s.Id),
+                ("course", false) => query.OrderByDescending(s => s.Course).ThenBy(s => s.Id),
+                ("createddate", true) => query.OrderBy(s => s.CreatedDate).ThenBy(s => s.Id),
+                ("createddate", false) => query.OrderByDescending(s => s.CreatedDate).ThenBy(s => s.Id),
+                ("name", false) => query.OrderByDescending(s => s.Name).ThenBy(s => s.Id),
+                (_, false) => query.OrderByDescending(s => s.Name).ThenBy(s => s.Id),
+                _ => query.OrderBy(s => s.Name).ThenBy(s => s.Id)
             };
 
             // Paging

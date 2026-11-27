@@ -1,6 +1,8 @@
 using System.Net;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using StudentManagement.Application.Common.Models;
 
 namespace StudentManagement.API.Extensions
 {
@@ -8,6 +10,11 @@ namespace StudentManagement.API.Extensions
     {
         public const string GeneralPolicy = "general-limiter";
         public const string AuthPolicy = "auth-limiter";
+
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
 
         public static IServiceCollection AddEnterpriseRateLimiting(this IServiceCollection services)
         {
@@ -47,8 +54,14 @@ namespace StudentManagement.API.Extensions
                 options.OnRejected = async (context, token) =>
                 {
                     context.HttpContext.Response.ContentType = "application/json";
+                    var payload = ApiResponse<object>.FailureResult(
+                        "Too many requests. Please slow down.",
+                        new Dictionary<string, string[]>
+                        {
+                            { "RateLimit", new[] { "Rate limit quota exceeded." } }
+                        });
                     await context.HttpContext.Response.WriteAsync(
-                        "{\"success\":false,\"message\":\"Too many requests. Please slow down.\",\"errors\":{\"RateLimit\":[\"Rate limit quota exceeded.\"]}}",
+                        JsonSerializer.Serialize(payload, JsonOptions),
                         token);
                 };
             });

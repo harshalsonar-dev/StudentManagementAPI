@@ -28,11 +28,18 @@ namespace StudentManagement.Infrastructure.Services
             string role,
             CancellationToken cancellationToken = default)
         {
+            var validRole = Domain.Enums.AppRoles.All.FirstOrDefault(r => r.Equals(role.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (validRole == null)
+            {
+                return (false, string.Empty, new[] { $"Role '{role}' is invalid." });
+            }
+
+            var normalizedEmail = email.Trim();
             var user = new ApplicationUser
             {
-                UserName = email,
-                Email = email,
-                FullName = fullName,
+                UserName = normalizedEmail,
+                Email = normalizedEmail,
+                FullName = fullName?.Trim() ?? string.Empty,
                 EmailConfirmed = true
             };
 
@@ -42,12 +49,18 @@ namespace StudentManagement.Infrastructure.Services
                 return (false, string.Empty, result.Errors.Select(e => e.Description));
             }
 
-            if (!await _roleManager.RoleExistsAsync(role))
+            if (!await _roleManager.RoleExistsAsync(validRole))
             {
-                await _roleManager.CreateAsync(new IdentityRole(role));
+                await _roleManager.CreateAsync(new IdentityRole(validRole));
             }
 
-            await _userManager.AddToRoleAsync(user, role);
+            var addRoleResult = await _userManager.AddToRoleAsync(user, validRole);
+            if (!addRoleResult.Succeeded)
+            {
+                await _userManager.DeleteAsync(user);
+                return (false, string.Empty, addRoleResult.Errors.Select(e => e.Description));
+            }
+
             return (true, user.Id, Enumerable.Empty<string>());
         }
 
@@ -97,7 +110,7 @@ namespace StudentManagement.Infrastructure.Services
             }
 
             var currentRoles = await _userManager.GetRolesAsync(user);
-            if (!currentRoles.Contains(validRole))
+            if (!currentRoles.Any(r => r.Equals(validRole, StringComparison.OrdinalIgnoreCase)))
             {
                 var result = await _userManager.AddToRoleAsync(user, validRole);
                 return result.Succeeded;
